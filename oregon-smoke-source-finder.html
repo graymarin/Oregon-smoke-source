@@ -1,0 +1,1062 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Oregon Smoke Source Finder</title>
+  <link rel="preconnect" href="https://unpkg.com">
+  <link rel="preconnect" href="https://tile.openstreetmap.org">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root {
+      --ink: #1f2933;
+      --muted: #65717f;
+      --line: #d9e0e6;
+      --wash: #f6f8f5;
+      --panel: #ffffff;
+      --ember: #c2410c;
+      --ember-dark: #7c2d12;
+      --cedar: #245247;
+      --sky: #2563a6;
+      --gold: #c88819;
+      --shadow: 0 18px 50px rgba(31, 41, 51, 0.13);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--wash);
+    }
+
+    button,
+    input {
+      font: inherit;
+    }
+
+    .app {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: minmax(380px, 440px) minmax(0, 1fr);
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+      max-height: 100vh;
+      background: var(--panel);
+      border-right: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      z-index: 2;
+    }
+
+    .masthead {
+      padding: 22px 28px 16px;
+      border-bottom: 1px solid var(--line);
+      background:
+        linear-gradient(135deg, rgba(194, 65, 12, 0.10), transparent 38%),
+        linear-gradient(180deg, #fff, #fbfcfa);
+    }
+
+    .eyebrow {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--cedar);
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .flame {
+      width: 12px;
+      height: 18px;
+      border-radius: 60% 60% 60% 12%;
+      background: linear-gradient(160deg, #f59e0b, var(--ember));
+      transform: rotate(35deg);
+      display: inline-block;
+    }
+
+    h1 {
+      margin: 12px 0 8px;
+      max-width: 15ch;
+      font-size: 2.45rem;
+      line-height: 1;
+      letter-spacing: 0;
+    }
+
+    .lede {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.45;
+      max-width: 36rem;
+    }
+
+    .search-panel {
+      padding: 16px 28px 18px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .input-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 10px;
+      align-items: stretch;
+    }
+
+    input[type="search"] {
+      width: 100%;
+      min-width: 0;
+      border: 1px solid #b9c4cc;
+      border-radius: 8px;
+      padding: 13px 14px;
+      color: var(--ink);
+      background: #fff;
+      outline: 3px solid transparent;
+    }
+
+    input[type="search"]:focus {
+      border-color: var(--sky);
+      outline-color: rgba(37, 99, 166, 0.16);
+    }
+
+    .primary-btn,
+    .ghost-btn,
+    .icon-btn {
+      border: 0;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: transform 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+    }
+
+    .primary-btn {
+      min-width: 108px;
+      padding: 0 16px;
+      color: #fff;
+      background: var(--cedar);
+      font-weight: 800;
+    }
+
+    .primary-btn:hover,
+    .ghost-btn:hover,
+    .icon-btn:hover {
+      transform: translateY(-1px);
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      align-items: center;
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .toggle {
+      display: inline-flex;
+      gap: 8px;
+      align-items: center;
+      white-space: nowrap;
+    }
+
+    .toggle input {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--cedar);
+    }
+
+    .status {
+      min-height: 22px;
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    .summary {
+      padding: 14px 28px;
+      border-bottom: 1px solid var(--line);
+      background: #fbfcfa;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .metric {
+      min-width: 0;
+      padding: 12px 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fff;
+    }
+
+    .metric b {
+      display: block;
+      font-size: 1.12rem;
+      line-height: 1.1;
+    }
+
+    .metric span {
+      display: block;
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 0.76rem;
+    }
+
+    .results {
+      flex: 1;
+      min-height: 280px;
+      overflow: auto;
+      padding: 16px 18px 22px;
+    }
+
+    .result-card {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+      background: #fff;
+      margin-bottom: 12px;
+    }
+
+    .result-card.top {
+      border-color: rgba(194, 65, 12, 0.35);
+      box-shadow: 0 10px 26px rgba(194, 65, 12, 0.10);
+    }
+
+    .result-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .result-title {
+      margin: 0;
+      font-size: 1rem;
+      line-height: 1.25;
+    }
+
+    .score {
+      min-width: 54px;
+      border-radius: 999px;
+      padding: 6px 8px;
+      text-align: center;
+      color: #fff;
+      background: var(--ember);
+      font-weight: 800;
+      font-size: 0.82rem;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 11px 0 0;
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .pill {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 4px 8px;
+      background: #f9faf9;
+    }
+
+    .why {
+      margin: 11px 0 0;
+      color: #374151;
+      line-height: 1.42;
+      font-size: 0.9rem;
+    }
+
+    .bar {
+      height: 8px;
+      border-radius: 999px;
+      background: #e7ecef;
+      overflow: hidden;
+      margin-top: 12px;
+    }
+
+    .bar span {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, var(--gold), var(--ember));
+    }
+
+    .map-wrap {
+      position: relative;
+      min-height: 100vh;
+    }
+
+    #map {
+      position: absolute;
+      inset: 0;
+      background: #dfe8e3;
+    }
+
+    .map-overlay {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      z-index: 500;
+    }
+
+    .ghost-btn,
+    .source-chip {
+      border: 1px solid rgba(31, 41, 51, 0.15);
+      background: rgba(255, 255, 255, 0.94);
+      color: var(--ink);
+      box-shadow: 0 10px 24px rgba(31, 41, 51, 0.12);
+    }
+
+    .ghost-btn {
+      padding: 10px 12px;
+      font-weight: 800;
+    }
+
+    .source-chip {
+      border-radius: 8px;
+      padding: 9px 11px;
+      color: var(--muted);
+      font-size: 0.8rem;
+      backdrop-filter: blur(8px);
+    }
+
+    .source-chip a {
+      color: var(--cedar);
+      font-weight: 800;
+      text-decoration: none;
+    }
+
+    .legend {
+      position: absolute;
+      left: 18px;
+      bottom: 18px;
+      z-index: 500;
+      display: grid;
+      gap: 7px;
+      min-width: 190px;
+      border: 1px solid rgba(31, 41, 51, 0.15);
+      border-radius: 8px;
+      padding: 11px;
+      background: rgba(255, 255, 255, 0.94);
+      box-shadow: 0 10px 24px rgba(31, 41, 51, 0.12);
+      color: var(--muted);
+      font-size: 0.82rem;
+    }
+
+    .legend-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .dot {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      display: inline-block;
+      background: var(--ember);
+    }
+
+    .dot.user {
+      background: var(--sky);
+    }
+
+    .dot.wind {
+      background: var(--cedar);
+    }
+
+    .empty {
+      display: grid;
+      place-items: center;
+      min-height: 260px;
+      border: 1px dashed #c7d0d7;
+      border-radius: 8px;
+      padding: 22px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.45;
+      background: #fbfcfa;
+    }
+
+    .leaflet-popup-content {
+      margin: 11px 13px;
+      line-height: 1.35;
+    }
+
+    @media (max-width: 860px) {
+      .app {
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar {
+        min-height: auto;
+        max-height: none;
+        box-shadow: none;
+      }
+
+      .map-wrap {
+        min-height: 58vh;
+      }
+
+      .results {
+        max-height: none;
+      }
+
+      .map-overlay {
+        left: 12px;
+        right: 12px;
+        justify-content: space-between;
+      }
+
+      .source-chip {
+        max-width: 58vw;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .masthead,
+      .search-panel,
+      .summary {
+        padding-left: 18px;
+        padding-right: 18px;
+      }
+
+      .input-row {
+        grid-template-columns: 1fr;
+      }
+
+      .primary-btn {
+        min-height: 46px;
+      }
+
+      .summary-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <section class="sidebar" aria-label="Smoke source search">
+      <header class="masthead">
+        <div class="eyebrow"><span class="flame" aria-hidden="true"></span> Active fire smoke</div>
+        <h1>Oregon Smoke Source Finder</h1>
+        <p class="lede">Enter your ZIP or city to see which active fires are most likely sending smoke toward your area right now.</p>
+      </header>
+
+      <section class="search-panel">
+        <form id="searchForm">
+          <label class="eyebrow" for="locationInput">Your location</label>
+          <div class="input-row">
+            <input id="locationInput" type="search" inputmode="search" autocomplete="postal-code" placeholder="97214 or Bend, OR" value="97214" required>
+            <button class="primary-btn" type="submit">Analyze</button>
+          </div>
+          <div class="controls">
+            <label class="toggle"><input id="includeRx" type="checkbox" checked> Include prescribed burns</label>
+            <label class="toggle"><input id="wideSearch" type="checkbox" checked> Include neighboring states</label>
+          </div>
+          <div id="status" class="status" role="status">Ready.</div>
+        </form>
+      </section>
+
+      <section class="summary" aria-label="Current search summary">
+        <div class="summary-grid">
+          <div class="metric"><b id="fireCount">-</b><span>fires screened</span></div>
+          <div class="metric"><b id="windNow">-</b><span>local wind</span></div>
+          <div class="metric"><b id="bestScore">-</b><span>closest match score out of 100, calculated from distance, fire size, containment, wind</span></div>
+        </div>
+      </section>
+
+      <section id="results" class="results" aria-label="Ranked fire results">
+        <div class="empty">Enter a ZIP or Oregon city to see which active fire is most plausibly affecting the air where you are.</div>
+      </section>
+    </section>
+
+    <section class="map-wrap" aria-label="Map">
+      <div id="map"></div>
+      <div class="map-overlay">
+        <button id="locateBtn" class="ghost-btn" type="button" title="Use browser location">Locate</button>
+        <div class="source-chip">Data: <a href="https://data-nifc.opendata.arcgis.com/" target="_blank" rel="noreferrer">NIFC WFIGS</a> + <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></div>
+      </div>
+      <div class="legend" aria-label="Map legend">
+        <div class="legend-row"><span class="dot user"></span> Your location</div>
+        <div class="legend-row"><span class="dot"></span> Active fire</div>
+        <div class="legend-row"><span class="dot wind"></span> Wind-favored path</div>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const WFIGS_URL = "https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Incident_Locations_Current/FeatureServer/0/query";
+    const WEST_STATES = ["US-OR", "US-CA", "US-WA", "US-ID", "US-NV"];
+    const OREGON_STATES = ["US-OR"];
+    const MAX_WIND_FETCHES = 28;
+    const PATH_WIND_CANDIDATES = 12;
+    const PATH_WIND_FRACTIONS = [0, 0.25, 0.5, 0.75];
+
+    const els = {
+      form: document.querySelector("#searchForm"),
+      input: document.querySelector("#locationInput"),
+      includeRx: document.querySelector("#includeRx"),
+      wideSearch: document.querySelector("#wideSearch"),
+      status: document.querySelector("#status"),
+      results: document.querySelector("#results"),
+      fireCount: document.querySelector("#fireCount"),
+      windNow: document.querySelector("#windNow"),
+      bestScore: document.querySelector("#bestScore"),
+      locateBtn: document.querySelector("#locateBtn")
+    };
+
+    const map = L.map("map", { zoomControl: true }).setView([44.1, -120.7], 6);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 13,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+
+    const layers = {
+      user: L.layerGroup().addTo(map),
+      fires: L.layerGroup().addTo(map),
+      wind: L.layerGroup().addTo(map)
+    };
+
+    let cachedFires = null;
+    let currentRankings = [];
+
+    function setStatus(message) {
+      els.status.textContent = message;
+    }
+
+    function fmtMiles(value) {
+      if (!Number.isFinite(value)) return "-";
+      return value >= 100 ? `${Math.round(value)} mi` : `${value.toFixed(1)} mi`;
+    }
+
+    function fmtAcres(value) {
+      if (!Number.isFinite(value) || value <= 0) return "unknown acres";
+      return value >= 1000 ? `${Math.round(value).toLocaleString()} acres` : `${value.toFixed(value < 10 ? 1 : 0)} acres`;
+    }
+
+    function fmtContainment(value) {
+      return Number.isFinite(value) ? `${Math.round(value)}% contained` : "containment unknown";
+    }
+
+    function normalizeDegrees(deg) {
+      return ((deg % 360) + 360) % 360;
+    }
+
+    function angleDifference(a, b) {
+      const diff = Math.abs(normalizeDegrees(a) - normalizeDegrees(b));
+      return Math.min(diff, 360 - diff);
+    }
+
+    function directionLabel(deg) {
+      if (!Number.isFinite(deg)) return "unknown";
+      const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+      return dirs[Math.round(normalizeDegrees(deg) / 45) % 8];
+    }
+
+    function haversineMiles(a, b) {
+      const R = 3958.8;
+      const toRad = d => d * Math.PI / 180;
+      const dLat = toRad(b.lat - a.lat);
+      const dLon = toRad(b.lon - a.lon);
+      const lat1 = toRad(a.lat);
+      const lat2 = toRad(b.lat);
+      const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.asin(Math.sqrt(h));
+    }
+
+    function bearingDegrees(from, to) {
+      const toRad = d => d * Math.PI / 180;
+      const toDeg = r => r * 180 / Math.PI;
+      const lat1 = toRad(from.lat);
+      const lat2 = toRad(to.lat);
+      const dLon = toRad(to.lon - from.lon);
+      const y = Math.sin(dLon) * Math.cos(lat2);
+      const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+      return normalizeDegrees(toDeg(Math.atan2(y, x)));
+    }
+
+    function windToDirection(meteorologicalFromDirection) {
+      return normalizeDegrees(meteorologicalFromDirection + 180);
+    }
+
+    function confidenceText(score) {
+      if (score >= 75) return "high";
+      if (score >= 48) return "moderate";
+      if (score >= 25) return "possible";
+      return "low";
+    }
+
+    function containmentFactor(percent) {
+      if (!Number.isFinite(percent)) return 0.82;
+      return Math.max(0.14, 1 - percent / 115);
+    }
+
+    function acreageFactor(acres) {
+      if (!Number.isFinite(acres) || acres <= 0) return 0.42;
+      return Math.min(1.9, 0.38 + Math.log10(acres + 1) / 3.2);
+    }
+
+    function distanceFactor(miles, acres) {
+      const plumeScale = 95 + Math.min(260, Math.sqrt(Math.max(acres || 0, 0)) * 3.6);
+      return Math.exp(-miles / plumeScale);
+    }
+
+    function windAlignmentFactor(windFrom, bearingFireToUser, windSpeed) {
+      if (!Number.isFinite(windFrom)) return { factor: 0.72, alignment: null, downwindTo: null };
+      const downwindTo = windToDirection(windFrom);
+      const diff = angleDifference(downwindTo, bearingFireToUser);
+      const directional = Math.max(0, Math.cos(diff * Math.PI / 180));
+      const speedBoost = Number.isFinite(windSpeed) ? Math.min(1.22, 0.82 + windSpeed / 45) : 1;
+      return {
+        factor: (0.28 + directional * 1.12) * speedBoost,
+        alignment: diff,
+        downwindTo
+      };
+    }
+
+    function averageDirection(degrees) {
+      const vectors = degrees.filter(Number.isFinite).map(deg => {
+        const rad = deg * Math.PI / 180;
+        return { x: Math.cos(rad), y: Math.sin(rad) };
+      });
+      if (!vectors.length) return null;
+      const sum = vectors.reduce((acc, vector) => ({ x: acc.x + vector.x, y: acc.y + vector.y }), { x: 0, y: 0 });
+      return normalizeDegrees(Math.atan2(sum.y, sum.x) * 180 / Math.PI);
+    }
+
+    function interpolatePoint(from, to, fraction) {
+      return {
+        lat: from.lat + (to.lat - from.lat) * fraction,
+        lon: from.lon + (to.lon - from.lon) * fraction
+      };
+    }
+
+    function buildWindPointPlan(user, fires) {
+      const points = [{ lat: user.lat, lon: user.lon, role: "user" }];
+      const sampledFires = fires.slice(0, PATH_WIND_CANDIDATES);
+      sampledFires.forEach(fire => {
+        const firePoint = { lat: fire.lat, lon: fire.lon };
+        PATH_WIND_FRACTIONS.forEach(fraction => {
+          points.push({
+            ...interpolatePoint(firePoint, user, fraction),
+            role: "path",
+            fireId: fire.id,
+            fraction
+          });
+        });
+      });
+      return { points, sampledFires };
+    }
+
+    function buildPathWindProfiles(user, windPoints, winds) {
+      const profiles = new Map();
+      windPoints.slice(1).forEach((point, index) => {
+        if (!profiles.has(point.fireId)) profiles.set(point.fireId, []);
+        profiles.get(point.fireId).push({ point, wind: winds[index + 1] });
+      });
+
+      const pathProfiles = new Map();
+      profiles.forEach((samples, fireId) => {
+        const parts = samples.map(sample => {
+          const bearing = bearingDegrees(sample.point, user);
+          const wind = sample.wind || {};
+          return windAlignmentFactor(wind.direction, bearing, wind.speed);
+        }).filter(part => part.alignment !== null);
+
+        if (!parts.length) return;
+        const factor = parts.reduce((sum, part) => sum + part.factor, 0) / parts.length;
+        const alignment = parts.reduce((sum, part) => sum + part.alignment, 0) / parts.length;
+        pathProfiles.set(fireId, {
+          factor,
+          alignment,
+          downwindTo: averageDirection(parts.map(part => part.downwindTo)),
+          sampleCount: parts.length
+        });
+      });
+
+      return pathProfiles;
+    }
+
+    async function fetchJson(url, options = {}) {
+      const response = await fetch(url, options);
+      if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+      return response.json();
+    }
+
+    async function geocodeLocation(query) {
+      const trimmed = query.trim();
+      if (/^\d{5}$/.test(trimmed)) {
+        const zip = await fetchJson(`https://api.zippopotam.us/us/${encodeURIComponent(trimmed)}`);
+        const place = zip.places && zip.places[0];
+        if (!place) throw new Error("ZIP not found");
+        return {
+          label: `${place["place name"]}, ${place["state abbreviation"]} ${zip["post code"]}`,
+          lat: Number(place.latitude),
+          lon: Number(place.longitude)
+        };
+      }
+
+      const placeName = trimmed.replace(/,\s*(OR|Oregon|USA?|United States)$/i, "").trim();
+      const url = new URL("https://geocoding-api.open-meteo.com/v1/search");
+      url.searchParams.set("name", placeName || trimmed);
+      url.searchParams.set("count", "10");
+      url.searchParams.set("language", "en");
+      url.searchParams.set("format", "json");
+      const data = await fetchJson(url);
+      const candidates = data.results || [];
+      const chosen = candidates.find(item => item.country_code === "US" && item.admin1 === "Oregon") ||
+        candidates.find(item => item.country_code === "US");
+      if (!chosen) throw new Error("Location not found");
+      return {
+        label: [chosen.name, chosen.admin1, chosen.country_code].filter(Boolean).join(", "),
+        lat: chosen.latitude,
+        lon: chosen.longitude
+      };
+    }
+
+    function fireQuery(states) {
+      const where = `ActiveFireCandidate = 1 AND POOState IN (${states.map(s => `'${s}'`).join(",")})`;
+      const url = new URL(WFIGS_URL);
+      url.searchParams.set("where", where);
+      url.searchParams.set("outFields", [
+        "IncidentName",
+        "IncidentSize",
+        "DiscoveryAcres",
+        "FinalAcres",
+        "PercentContained",
+        "PercentPerimeterToBeContained",
+        "POOState",
+        "POOCounty",
+        "IncidentTypeCategory",
+        "FireDiscoveryDateTime",
+        "ModifiedOnDateTime_dt",
+        "UniqueFireIdentifier",
+        "InitialLatitude",
+        "InitialLongitude"
+      ].join(","));
+      url.searchParams.set("returnGeometry", "true");
+      url.searchParams.set("outSR", "4326");
+      url.searchParams.set("f", "geojson");
+      url.searchParams.set("resultRecordCount", "2000");
+      return url;
+    }
+
+    async function loadFires(states) {
+      if (cachedFires && cachedFires.statesKey === states.join(",")) return cachedFires.fires;
+      const data = await fetchJson(fireQuery(states));
+      const fires = (data.features || []).map(feature => {
+        const p = feature.properties || {};
+        const coords = feature.geometry && feature.geometry.coordinates;
+        const acres = Number(p.IncidentSize ?? p.FinalAcres ?? p.DiscoveryAcres);
+        return {
+          id: p.UniqueFireIdentifier || feature.id,
+          name: (p.IncidentName || "Unnamed fire").replace(/\s+/g, " ").trim(),
+          type: p.IncidentTypeCategory || "WF",
+          state: p.POOState || "",
+          county: p.POOCounty || "",
+          acres,
+          containment: Number(p.PercentContained ?? p.PercentPerimeterToBeContained),
+          discovered: p.FireDiscoveryDateTime,
+          modified: p.ModifiedOnDateTime_dt,
+          lat: coords ? Number(coords[1]) : Number(p.InitialLatitude),
+          lon: coords ? Number(coords[0]) : Number(p.InitialLongitude)
+        };
+      }).filter(fire => Number.isFinite(fire.lat) && Number.isFinite(fire.lon));
+      cachedFires = { statesKey: states.join(","), fires };
+      return fires;
+    }
+
+    async function loadWind(points) {
+      const latitude = points.map(p => p.lat.toFixed(5)).join(",");
+      const longitude = points.map(p => p.lon.toFixed(5)).join(",");
+      const url = new URL("https://api.open-meteo.com/v1/forecast");
+      url.searchParams.set("latitude", latitude);
+      url.searchParams.set("longitude", longitude);
+      url.searchParams.set("current", "wind_speed_10m,wind_direction_10m");
+      url.searchParams.set("wind_speed_unit", "mph");
+      url.searchParams.set("timezone", "auto");
+      const data = await fetchJson(url);
+      const rows = Array.isArray(data) ? data : [data];
+      return rows.map(row => ({
+        speed: Number(row.current && row.current.wind_speed_10m),
+        direction: Number(row.current && row.current.wind_direction_10m),
+        time: row.current && row.current.time
+      }));
+    }
+
+    function scoreFire(fire, user, wind, pathWind) {
+      const firePoint = { lat: fire.lat, lon: fire.lon };
+      const distance = haversineMiles(firePoint, user);
+      const bearing = bearingDegrees(firePoint, user);
+      const windPart = pathWind || windAlignmentFactor(wind && wind.direction, bearing, wind && wind.speed);
+      const acresPart = acreageFactor(fire.acres);
+      const containPart = containmentFactor(fire.containment);
+      const distPart = distanceFactor(distance, fire.acres);
+      const rxPenalty = fire.type === "RX" ? 0.72 : 1;
+      const raw = 100 * distPart * acresPart * containPart * windPart.factor * rxPenalty;
+      const score = Math.max(0, Math.min(99, raw));
+      return {
+        ...fire,
+        score,
+        distance,
+        bearing,
+        wind,
+        pathWindSamples: pathWind && pathWind.sampleCount,
+        windAlignment: windPart.alignment,
+        downwindTo: windPart.downwindTo,
+        confidence: confidenceText(score)
+      };
+    }
+
+    function makeWhy(item) {
+      return `${fmtMiles(item.distance)} away, ${fmtAcres(item.acres)}, ${fmtContainment(item.containment)}. ${capitalize(item.confidence)} smoke-source match for your area.`;
+    }
+
+    function capitalize(value) {
+      const text = String(value || "");
+      return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+    }
+
+    function renderResults(rankings) {
+      if (!rankings.length) {
+        els.results.innerHTML = `<div class="empty">No active fires matched the current filters. Try enabling neighboring states or prescribed burns.</div>`;
+        return;
+      }
+
+      els.results.innerHTML = rankings.slice(0, 8).map((item, index) => `
+        <article class="result-card ${index === 0 ? "top" : ""}" data-fire-id="${String(item.id).replace(/"/g, "&quot;")}">
+          <div class="result-head">
+            <h2 class="result-title">${index + 1}. ${escapeHtml(item.name)}</h2>
+            <div class="score">${Math.round(item.score)}</div>
+          </div>
+          <div class="meta">
+            <span class="pill">${escapeHtml((item.state || "").replace("US-", ""))}${item.county ? ` / ${escapeHtml(item.county)}` : ""}</span>
+            <span class="pill">${item.type === "RX" ? "prescribed burn" : "wildfire"}</span>
+            <span class="pill">${item.confidence} signal</span>
+          </div>
+          <p class="why">${escapeHtml(makeWhy(item))}</p>
+          <div class="bar" aria-hidden="true"><span style="width:${Math.max(4, Math.round(item.score))}%"></span></div>
+        </article>
+      `).join("");
+
+      [...els.results.querySelectorAll(".result-card")].forEach(card => {
+        card.addEventListener("click", () => {
+          const item = currentRankings.find(f => String(f.id) === card.dataset.fireId);
+          if (item) map.flyTo([item.lat, item.lon], Math.max(map.getZoom(), 8));
+        });
+      });
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+      }[char]));
+    }
+
+    function fireMarkerColor(item, maxScore) {
+      const ratio = maxScore ? item.score / maxScore : 0;
+      if (ratio > 0.75) return "#c2410c";
+      if (ratio > 0.45) return "#c88819";
+      return "#65717f";
+    }
+
+    function renderMap(user, rankings) {
+      layers.user.clearLayers();
+      layers.fires.clearLayers();
+      layers.wind.clearLayers();
+
+      const userMarker = L.circleMarker([user.lat, user.lon], {
+        radius: 9,
+        color: "#ffffff",
+        weight: 3,
+        fillColor: "#2563a6",
+        fillOpacity: 1
+      }).bindPopup(`<strong>${escapeHtml(user.label)}</strong><br>Your search point.`);
+      userMarker.addTo(layers.user);
+
+      const maxScore = rankings[0] ? rankings[0].score : 1;
+      rankings.slice(0, 20).forEach((item, index) => {
+        const radius = Math.max(6, Math.min(22, 5 + Math.log10(Math.max(item.acres || 1, 1)) * 4));
+        const marker = L.circleMarker([item.lat, item.lon], {
+          radius,
+          color: "#ffffff",
+          weight: 2,
+          fillColor: fireMarkerColor(item, maxScore),
+          fillOpacity: index < 8 ? 0.9 : 0.58
+        }).bindPopup(`<strong>${escapeHtml(item.name)}</strong><br>${fmtAcres(item.acres)}<br>${fmtMiles(item.distance)} from ${escapeHtml(user.label)}<br>Score ${Math.round(item.score)}`);
+        marker.addTo(layers.fires);
+      });
+
+      rankings.slice(0, 5).filter(item => item.score >= 15).forEach(item => {
+        const line = L.polyline([[item.lat, item.lon], [user.lat, user.lon]], {
+          color: item.windAlignment !== null && item.windAlignment < 55 ? "#245247" : "#7f8c8d",
+          weight: Math.max(2, Math.min(7, item.score / 14)),
+          opacity: 0.58,
+          dashArray: item.windAlignment !== null && item.windAlignment < 55 ? null : "7 8"
+        });
+        line.addTo(layers.wind);
+      });
+
+      const bounds = L.latLngBounds([[user.lat, user.lon]]);
+      rankings.slice(0, 8).forEach(item => bounds.extend([item.lat, item.lon]));
+      map.fitBounds(bounds.pad(0.18), { maxZoom: 8 });
+    }
+
+    function setSummary(fireCount, userWind, top) {
+      els.fireCount.textContent = fireCount.toLocaleString();
+      els.windNow.textContent = userWind && Number.isFinite(userWind.direction)
+        ? `${directionLabel(userWind.direction)} ${Math.round(userWind.speed || 0)} mph`
+        : "-";
+      els.bestScore.textContent = top ? Math.round(top.score) : "-";
+    }
+
+    async function analyze(query) {
+      setStatus("Finding your location...");
+      els.form.querySelector("button").disabled = true;
+      try {
+        const user = await geocodeLocation(query);
+        const states = els.wideSearch.checked ? WEST_STATES : OREGON_STATES;
+        setStatus("Loading active fire locations...");
+        const fires = await loadFires(states);
+        const filtered = fires.filter(fire => els.includeRx.checked || fire.type !== "RX");
+        const rough = filtered.map(fire => ({
+          ...fire,
+          roughDistance: haversineMiles({ lat: fire.lat, lon: fire.lon }, user)
+        })).filter(fire => fire.roughDistance <= 900)
+          .sort((a, b) => {
+            const aWeight = distanceFactor(a.roughDistance, a.acres) * acreageFactor(a.acres);
+            const bWeight = distanceFactor(b.roughDistance, b.acres) * acreageFactor(b.acres);
+            return bWeight - aWeight;
+          });
+
+        if (!rough.length) {
+          currentRankings = [];
+          setSummary(0, null, null);
+          renderResults([]);
+          renderMap(user, []);
+          setStatus(`No active matching fires found near ${user.label}.`);
+          return;
+        }
+
+        setStatus("Checking wind along likely smoke paths...");
+        const windPlan = buildWindPointPlan(user, rough);
+        const windPoints = windPlan.points;
+        const winds = await loadWind(windPoints);
+        const userWind = winds[0];
+        const pathWindById = buildPathWindProfiles(user, windPoints, winds);
+        const windById = new Map();
+        rough.slice(0, MAX_WIND_FETCHES).forEach(fire => {
+          const directPointIndex = windPoints.findIndex(point => point.fireId === fire.id && point.fraction === 0);
+          if (directPointIndex > -1) windById.set(fire.id, winds[directPointIndex]);
+        });
+
+        currentRankings = rough.map(fire => scoreFire(fire, user, windById.get(fire.id), pathWindById.get(fire.id)))
+          .sort((a, b) => b.score - a.score);
+
+        renderResults(currentRankings);
+        renderMap(user, currentRankings);
+        setSummary(filtered.length, userWind, currentRankings[0]);
+        setStatus(`Ranked ${filtered.length.toLocaleString()} active fires for ${user.label}.`);
+      } catch (error) {
+        console.error(error);
+        setStatus(`Could not complete the analysis: ${error.message}`);
+        setSummary(0, null, null);
+        els.results.innerHTML = `<div class="empty">The live data request failed. Check the location text or try again in a moment.</div>`;
+      } finally {
+        els.form.querySelector("button").disabled = false;
+      }
+    }
+
+    els.form.addEventListener("submit", event => {
+      event.preventDefault();
+      analyze(els.input.value);
+    });
+
+    els.includeRx.addEventListener("change", () => analyze(els.input.value));
+    els.wideSearch.addEventListener("change", () => {
+      cachedFires = null;
+      analyze(els.input.value);
+    });
+
+    els.locateBtn.addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        setStatus("Browser location is not available.");
+        return;
+      }
+      setStatus("Requesting browser location...");
+      navigator.geolocation.getCurrentPosition(position => {
+        const { latitude, longitude } = position.coords;
+        els.input.value = `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`;
+        analyzeCoordinates({ lat: latitude, lon: longitude, label: "Browser location" });
+      }, () => setStatus("Browser location was not allowed."));
+    });
+
+    async function analyzeCoordinates(user) {
+      els.form.querySelector("button").disabled = true;
+      try {
+        const states = els.wideSearch.checked ? WEST_STATES : OREGON_STATES;
+        setStatus("Loading active fire locations...");
+        const fires = await loadFires(states);
+        const filtered = fires.filter(fire => els.includeRx.checked || fire.type !== "RX");
+        const rough = filtered.map(fire => ({
+          ...fire,
+          roughDistance: haversineMiles({ lat: fire.lat, lon: fire.lon }, user)
+        })).filter(fire => fire.roughDistance <= 900)
+          .sort((a, b) => distanceFactor(b.roughDistance, b.acres) * acreageFactor(b.acres) - distanceFactor(a.roughDistance, a.acres) * acreageFactor(a.acres));
+        setStatus("Checking wind along likely smoke paths...");
+        const windPlan = buildWindPointPlan(user, rough);
+        const winds = await loadWind(windPlan.points);
+        const pathWindById = buildPathWindProfiles(user, windPlan.points, winds);
+        const windById = new Map();
+        rough.slice(0, MAX_WIND_FETCHES).forEach(fire => {
+          const directPointIndex = windPlan.points.findIndex(point => point.fireId === fire.id && point.fraction === 0);
+          if (directPointIndex > -1) windById.set(fire.id, winds[directPointIndex]);
+        });
+        currentRankings = rough.map(fire => scoreFire(fire, user, windById.get(fire.id), pathWindById.get(fire.id))).sort((a, b) => b.score - a.score);
+        renderResults(currentRankings);
+        renderMap(user, currentRankings);
+        setSummary(filtered.length, winds[0], currentRankings[0]);
+        setStatus(`Ranked ${filtered.length.toLocaleString()} active fires for ${user.label}.`);
+      } catch (error) {
+        console.error(error);
+        setStatus(`Could not complete the analysis: ${error.message}`);
+      } finally {
+        els.form.querySelector("button").disabled = false;
+      }
+    }
+
+    const originalGeocode = geocodeLocation;
+    geocodeLocation = async function(query) {
+      const coord = query.trim().match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
+      if (coord) {
+        return { lat: Number(coord[1]), lon: Number(coord[2]), label: "Entered coordinates" };
+      }
+      return originalGeocode(query);
+    };
+
+    analyze(els.input.value);
+  </script>
+</body>
+</html>
